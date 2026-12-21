@@ -1,5 +1,7 @@
 # wang-obj
 
+English | [简体中文](README-CN.md)
+
 Wavefront OBJ geometry loader in pure Wang for editors, importers and runtime mesh tools.
 
 - Parses `v`, `vt`, `vn` and `f`; positive and negative (relative) indices are resolved to zero-based values.
