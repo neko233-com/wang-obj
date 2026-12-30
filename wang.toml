@@ -1,7 +1,7 @@
 [package]
 name = "wang-obj"
 version = "0.1.0"
-entry = "src/lib.wang"
+entry = "src/Obj.wang"
 description = "Wavefront OBJ mesh loader with faces, normals, UVs, bounds and fan triangulation"
 authors = ["Neko"]
 
