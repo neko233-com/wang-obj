@@ -32,3 +32,5 @@ Use the exact package API, not a guessed standard-library equivalent.
 - If the checked compiler or dependency rejects older syntax, migrate intentionally with tests; never disable ownership to hide a diagnostic. Do not claim TLS, live service, platform or production acceptance beyond actual evidence.
 
 Canonical Pascal entry `src/Obj.wang`, current strict stock0 compiler 19f2689062bb ownership0 and focused VM/native 4/4 each. Prior source pins/receipts historical.
+
+Check `Model.Ok/Error` before using geometry; no forward indexes in supported subset, invalid/missing position or malformed optional attribute rejects, no partial triangles. Current strict19f VM/native5/5.

@@ -20,6 +20,8 @@ pub class Face {
 }
 
 pub class Model {
+    Ok:bool;
+    Error:string;
     Positions: List<Vec3>;
     TexCoords: List<Vec2>;
     Normals: List<Vec3>;
@@ -27,7 +29,8 @@ pub class Model {
 }
 
 fn Tokens(line: string) -> List<string> {
-    const out = line.Trim().Split(" ");
+    var content=line;const comment=line.IndexOf("#");if(comment>=0){content=line.Substr(0,comment as int32);}
+    const out=content.Replace("\t"," ").Trim().Split(" ");
     const result: List<string> = List.New();
     var i: int32 = 0;
     while (i < out.Len()) {
@@ -37,13 +40,15 @@ fn Tokens(line: string) -> List<string> {
     return result;
 }
 
-fn ResolveIndex(text: string, currentCount: int32) -> int32 {
-    if (text == "") { return -1; }
-    const raw = text.ToI64();
-    if (raw == 0) { return -1; }
-    if (raw > 0) { return (raw - 1) as int32; }
-    return (currentCount as int64 + raw) as int32;
+// -1 denotes omitted optional attributes; -2 is malformed/out-of-range.
+fn ResolveIndex(text:string,currentCount:int32)->int32{
+    if(text==""){return -1;}const bytes=text.AsBytes();var i:int32=0;var neg=false;
+    if(bytes[0]==45||bytes[0]==43){neg=bytes[0]==45;i=1;}if(i>=bytes.Len()||currentCount<=0){return -2;}
+    var value:int32=0;
+    while(i<bytes.Len()){const digit=bytes[i]-48;if(digit<0||digit>9||digit>currentCount||value>(currentCount-digit)/10){return -2;}value=value*10+digit;i+=1;}
+    if(value<=0){return -2;}if(neg){return currentCount-value;}return value-1;
 }
+fn BadModel(code:string)->Model{return new Model{Ok:false,Error:code,Positions:List.New(),TexCoords:List.New(),Normals:List.New(),Faces:List.New()};}
 
 pub fn Parse(text: string) -> Model {
     const positions: List<Vec3> = List.New();
@@ -63,16 +68,20 @@ pub fn Parse(text: string) -> Model {
                 texcoords.Push(new Vec2 { X: toks.Get(1).ToF64(), Y: toks.Get(2).ToF64() });
             } else if (tag == "vn" && toks.Len() >= 4) {
                 normals.Push(new Vec3 { X: toks.Get(1).ToF64(), Y: toks.Get(2).ToF64(), Z: toks.Get(3).ToF64() });
-            } else if (tag == "f" && toks.Len() >= 4) {
+            } else if (tag == "f") {
+                if(toks.Len()<4){return BadModel("bad_face_arity");}
                 const vi: List<int32> = List.New();
                 const ti: List<int32> = List.New();
                 const ni: List<int32> = List.New();
                 var k: int32 = 1;
                 while (k < toks.Len()) {
                     const parts = toks.Get(k).Split("/");
-                    vi.Push(ResolveIndex(parts.Get(0), positions.Len()));
-                    if (parts.Len() > 1) { ti.Push(ResolveIndex(parts.Get(1), texcoords.Len())); } else { ti.Push(-1); }
-                    if (parts.Len() > 2) { ni.Push(ResolveIndex(parts.Get(2), normals.Len())); } else { ni.Push(-1); }
+                    if(parts.Len()<1||parts.Len()>3){return BadModel("bad_face_index");}
+                    const v=ResolveIndex(parts.Get(0),positions.Len());if(v<0){return BadModel("bad_position_index");}vi.Push(v);
+                    var t:int32=-1;var n:int32=-1;
+                    if(parts.Len()>1){t=ResolveIndex(parts.Get(1),texcoords.Len());if(t< -1){return BadModel("bad_texcoord_index");}}
+                    if(parts.Len()>2){n=ResolveIndex(parts.Get(2),normals.Len());if(n< -1){return BadModel("bad_normal_index");}}
+                    ti.Push(t);ni.Push(n);
                     k += 1;
                 }
                 const face = new Face { V: vi, Vt: ti, Vn: ni };
@@ -81,14 +90,20 @@ pub fn Parse(text: string) -> Model {
         }
         li += 1;
     }
-    return new Model { Positions: positions, TexCoords: texcoords, Normals: normals, Faces: faces };
+    return new Model { Ok:true,Error:"",Positions: positions, TexCoords: texcoords, Normals: normals, Faces: faces };
 }
 
+fn FaceValid(model:Model,face:Face)->bool{
+    const n=face.V.Len();if(n<3||face.Vt.Len()!=n||face.Vn.Len()!=n){return false;}
+    for i in 0..n{const v=face.V.Get(i);const t=face.Vt.Get(i);const a=face.Vn.Get(i);if(v<0||v>=model.Positions.Len()||t< -1||t>=model.TexCoords.Len()||a< -1||a>=model.Normals.Len()){return false;}}
+    return true;
+}
 pub fn TriangleCount(model: Model) -> int64 {
+    if(!model.Ok){return 0;}
     var total: int64 = 0;
     var i: int32 = 0;
     while (i < model.Faces.Len()) {
-        const n = model.Faces.Get(i).V.Len();
+        const face=model.Faces.Get(i);if(!FaceValid(model,face)){return 0;}const n=face.V.Len();
         if (n >= 3) { total += (n - 2) as int64; }
         i += 1;
     }
@@ -97,6 +112,7 @@ pub fn TriangleCount(model: Model) -> int64 {
 
 pub fn TriangulateIndices(model: Model) -> List<int32> {
     const out: List<int32> = List.New();
+    const count=TriangleCount(model);if(count<=0||count>2147483647/3){return out;}
     var i: int32 = 0;
     while (i < model.Faces.Len()) {
         const v = model.Faces.Get(i).V;
